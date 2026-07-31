@@ -1,0 +1,11 @@
+.DS_Store
+.matplotlib-cache/
+.venv/
+__pycache__/
+*.py[cod]
+output/
+build_note.py
+CV_AND_INTERVIEW.md
+HY_Spread_Note_Template.docx
+HY_Spread_Research_Note.docx
+template_artifact.md
