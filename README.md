@@ -15,16 +15,21 @@ but the cumulative level did not.
 The historical model attributed +6.0 bps to the IG credit factor, +6.8 bps to
 VIX changes and -18.4 bps to the two rates factors. Together, the observable
 factors predicted only 5.6 bps of tightening, so the factor-only gap is +11.6
-bps. The remaining 9.5 bps of the full-model gap comes from accumulating a
--0.066 bp daily intercept that is not statistically significant (HAC p=0.69).
-That drift is an accounting component, not a structural driver.
+bps. The full-model gap is +21.1 bps because the fitted model also accumulates
+9.5 bps of predicted tightening from its -0.066 bp daily intercept. The model is
+not re-estimated without that intercept: both decompositions are reported. The
+factor-only measure is emphasised because it does not depend on accumulating a
+drift estimate that is statistically indistinguishable from zero (HAC p=0.69).
+Both comparisons have the same sign and imply HY underperformance.
 
 May contributed +19.2 bps to the +21.1 bp year-to-date full-model error: HY
 tightened 11.0 bps while the model predicted 30.2 bps. The miss was positive on
-15 of 20 May observations, so the evidence is more consistent with a sustained
-compression shortfall than a single-day break. None of the four loading changes
-between the pre-2026 and 2026 samples was statistically distinguishable at the
-10% level (approximate independent-sample z-tests).
+15 of 20 May observations. An exact two-sided binomial sign test rejects equal
+positive and negative probabilities at the 5% level (p=0.041), strengthening
+the interpretation of a sustained compression shortfall rather than a single
+daily break. None of the four loading changes between the pre-2026 and 2026
+samples was statistically distinguishable at the 10% level (approximate
+independent-sample z-tests).
 
 A robustness test interacts the daily IG spread change with the prior day's HY
 OAS level. The interaction is positive (+0.79; HAC p=0.04), consistent with
@@ -51,6 +56,12 @@ The regression is estimated in daily first differences:
 - The intercept is reported separately from the residual.
 - Newey-West/HAC standard errors use five lags.
 
+The factors were selected because they have clean daily data and a direct
+economic interpretation across common credit risk, equity risk appetite and
+the rates environment. Credit fundamentals, issuance and fund flows are
+important omissions, but either lack the same daily frequency or require a
+larger sector- and rating-level design.
+
 The pre-2026 coefficients are frozen and applied to 2026. That prevents the
 unexplained cumulative component from being forced to zero by an in-sample
 OLS identity.
@@ -76,7 +87,8 @@ python hy_spread_analysis.py --start 2023-08-01 --break-date 2026-01-01 \
 
 The script writes the decomposition, coefficient comparison, diagnostics,
 linear-versus-nonlinear model comparison, full regression output and three
-publication-quality charts to `output/`.
+publication-quality charts to `output/`. It also writes an exact May sign test
+and Ljung-Box residual-autocorrelation diagnostics.
 
 ## Interpretation
 
@@ -99,6 +111,13 @@ The nonlinear-beta test offers limited support for a compression floor, but it
 improves daily fit without reducing the cumulative gap. The next extension
 would use sector- or rating-level OAS, issuance and fund-flow data to test the
 dispersion and supply channels directly.
+
+Residual diagnostics add a final qualification. Across all 143 out-of-sample
+observations, the residuals have negative lag-one autocorrelation (-0.22;
+Ljung-Box p=0.008), although the joint tests through five and ten lags do not
+reject at 5% (p=0.083 and p=0.138). Within May, the corresponding p-values are
+0.471 and 0.360. The May sign bias is therefore not accompanied by detectable
+May residual autocorrelation in this small sample.
 
 ## Data and publication note
 
@@ -132,5 +151,7 @@ publishing derived exhibits.
   credit cycle and is biased toward a benign spread-tightening regime.
 - The state-dependent beta is statistically significant in this short sample,
   but it improves daily fit without explaining the cumulative level gap.
+- The full out-of-sample residual series shows short-run mean reversion at one
+  lag, so daily forecast errors should not be treated as independent throughout.
 
 Author: Noah Denton

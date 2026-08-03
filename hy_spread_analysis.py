@@ -25,8 +25,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from scipy.stats import norm
+from scipy.stats import binomtest, norm
 import statsmodels.api as sm
+from statsmodels.stats.diagnostic import acorr_ljungbox
 
 
 DEFAULT_START = "2023-08-01"
@@ -278,6 +279,48 @@ def nonlinear_beta_test(changes: pd.DataFrame, break_date: str) -> tuple[object,
     return interaction_model, pd.DataFrame(rows).set_index("model")
 
 
+def exact_sign_test(residuals: pd.Series) -> dict[str, float]:
+    """Test whether positive and negative forecast errors are equally likely."""
+    nonzero = residuals.dropna()
+    nonzero = nonzero.loc[nonzero != 0]
+    positive = int((nonzero > 0).sum())
+    observations = int(len(nonzero))
+    if observations == 0:
+        raise ValueError("The sign test requires at least one non-zero residual.")
+    return {
+        "observations": observations,
+        "positive_residuals": positive,
+        "positive_share": positive / observations,
+        "two_sided_binomial_p_value": float(
+            binomtest(positive, observations, p=0.5, alternative="two-sided").pvalue
+        ),
+    }
+
+
+def residual_diagnostics(daily: pd.DataFrame) -> pd.DataFrame:
+    """Summarise sign bias and serial dependence in out-of-sample residuals."""
+    residuals = daily["residual"].dropna()
+    may = residuals.loc["2026-05-01":"2026-05-31"]
+    may_sign = exact_sign_test(may)
+    full_lb = acorr_ljungbox(residuals, lags=[1, 5, 10], return_df=True)
+    may_lb = acorr_ljungbox(may, lags=[1, 5], return_df=True)
+    values = {
+        "oos_residual_n": int(len(residuals)),
+        "oos_lag1_autocorrelation": float(residuals.autocorr(1)),
+        "oos_ljung_box_p_lag1": float(full_lb.loc[1, "lb_pvalue"]),
+        "oos_ljung_box_p_lag5": float(full_lb.loc[5, "lb_pvalue"]),
+        "oos_ljung_box_p_lag10": float(full_lb.loc[10, "lb_pvalue"]),
+        "may_residual_n": may_sign["observations"],
+        "may_positive_residuals": may_sign["positive_residuals"],
+        "may_positive_share": may_sign["positive_share"],
+        "may_sign_test_two_sided_p": may_sign["two_sided_binomial_p_value"],
+        "may_lag1_autocorrelation": float(may.autocorr(1)),
+        "may_ljung_box_p_lag1": float(may_lb.loc[1, "lb_pvalue"]),
+        "may_ljung_box_p_lag5": float(may_lb.loc[5, "lb_pvalue"]),
+    }
+    return pd.DataFrame({"value": values})
+
+
 def configure_charts() -> None:
     plt.rcParams.update(
         {
@@ -442,11 +485,13 @@ def main() -> None:
     loadings = loading_comparison(pre_model, recent_model)
     metrics = fit_metrics(pre_model, recent_model, daily)
     nonlinear_model, nonlinear = nonlinear_beta_test(changes, args.break_date)
+    residual_tests = residual_diagnostics(daily)
 
     summary.to_csv(output_dir / "summary.csv", float_format="%.6f")
     loadings.to_csv(output_dir / "loadings_comparison.csv", float_format="%.6f")
     metrics.to_csv(output_dir / "model_metrics.csv", float_format="%.6f")
     nonlinear.to_csv(output_dir / "nonlinear_model_comparison.csv", float_format="%.6f")
+    residual_tests.to_csv(output_dir / "residual_diagnostics.csv", float_format="%.6f")
     daily.to_csv(output_dir / "daily_decomposition.csv", float_format="%.8f")
     monthly = daily.resample("ME").sum(numeric_only=True)
     monthly.to_csv(output_dir / "monthly_decomposition.csv", float_format="%.8f")
@@ -490,6 +535,15 @@ def main() -> None:
                 "State-dependent IG beta", "cumulative_forecast_error_bps"
             ]
         ),
+        "may_sign_test_two_sided_p": float(
+            residual_tests.loc["may_sign_test_two_sided_p", "value"]
+        ),
+        "oos_lag1_autocorrelation": float(
+            residual_tests.loc["oos_lag1_autocorrelation", "value"]
+        ),
+        "oos_ljung_box_p_lag5": float(
+            residual_tests.loc["oos_ljung_box_p_lag5", "value"]
+        ),
     }
     (output_dir / "analysis_snapshot.json").write_text(json.dumps(snapshot, indent=2), encoding="utf-8")
 
@@ -503,6 +557,8 @@ def main() -> None:
     print(metrics.round(3).to_string(), flush=True)
     print("\nNONLINEAR ROBUSTNESS TEST", flush=True)
     print(nonlinear.round(3).to_string(), flush=True)
+    print("\nRESIDUAL DIAGNOSTICS", flush=True)
+    print(residual_tests.round(3).to_string(), flush=True)
     print(f"\nWritten to {output_dir.resolve()}", flush=True)
 
 
