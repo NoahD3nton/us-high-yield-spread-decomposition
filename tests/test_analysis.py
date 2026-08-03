@@ -100,6 +100,15 @@ class AnalysisTests(unittest.TestCase):
             comparison.loc["Baseline linear", "oos_r2"],
         )
 
+    def test_exact_sign_test_matches_binomial_result(self):
+        residuals = pd.Series([1.0] * 15 + [-1.0] * 5)
+
+        result = analysis.exact_sign_test(residuals)
+
+        self.assertEqual(result["observations"], 20)
+        self.assertEqual(result["positive_residuals"], 15)
+        self.assertAlmostEqual(result["two_sided_binomial_p_value"], 0.0413894653)
+
 
 if __name__ == "__main__":
     unittest.main()
